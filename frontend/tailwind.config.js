@@ -7,6 +7,16 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"SF Pro Display"',
+          '"SF Pro Text"',
+          'system-ui',
+          'sans-serif',
+        ],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -41,6 +51,9 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        subtle: {
+          DEFAULT: "hsl(var(--subtle))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -51,4 +64,5 @@ export default {
   },
   plugins: [],
 }
+
 

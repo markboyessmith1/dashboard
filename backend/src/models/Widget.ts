@@ -1,8 +1,29 @@
-import { ObjectId } from 'mongodb';
+export interface CalendarAccount {
+  id?: string; // Unique identifier for this account
+  type: 'google' | 'icloud';
+  // Google account fields
+  accessToken?: string;
+  refreshToken?: string;
+  // iCloud account fields
+  email?: string;
+  appSpecificPassword?: string;
+  // Shared fields
+  calendarIds?: string[];
+}
 
 export interface DataSourceConfig {
-  type: 'rest' | 'database' | 'filesystem' | 'weather';
-  config: Record<string, any>;
+  type: 'rest' | 'database' | 'filesystem' | 'weather' | 'todoist' | 'googlenews' | 'stock' | 'googlecalendar' | 'icloudcalendar' | 'crypto' | 'skynews' | 'monocle24' | 'notion';
+  config: Record<string, any> & {
+    // Legacy Google Calendar config (for backward compatibility)
+    accessToken?: string;
+    refreshToken?: string;
+    calendarId?: string;
+    calendarIds?: string[];
+    // New: Multiple account support
+    accounts?: CalendarAccount[];
+    // Notion config
+    favoritePageIds?: string[]; // Pages marked as favorites in widget
+  };
 }
 
 export interface WidgetPosition {
@@ -16,8 +37,7 @@ export interface WidgetSize {
 }
 
 export interface Widget {
-  _id?: ObjectId;
-  id?: string;
+  id?: string; // UUID string
   type: string;
   title: string;
   position: WidgetPosition;
@@ -28,9 +48,9 @@ export interface Widget {
   updatedAt: Date;
 }
 
-export function widgetToJSON(widget: Widget): Omit<Widget, '_id'> & { id: string } {
+export function widgetToJSON(widget: Widget): Widget {
   return {
-    id: widget._id?.toString() || widget.id || '',
+    id: widget.id || '',
     type: widget.type,
     title: widget.title,
     position: widget.position,

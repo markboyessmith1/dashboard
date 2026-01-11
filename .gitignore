@@ -37,3 +37,10 @@ lerna-debug.log*
 .env
 backend/.env
 
+# SSL certificates (should not be committed)
+backend/certs/
+*.key
+*.crt
+*.pem
+
+

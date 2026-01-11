@@ -1,0 +1,310 @@
+# Cursor Rules — Scalable Full-Stack Architecture (React/Vite/Tailwind/shadcn + Express/MongoDB)
+
+> Purpose: enforce a scalable, maintainable, secure, and performant codebase.
+> Scope: React + Vite + Tailwind + shadcn/ui (frontend) and Express + MongoDB (backend).
+> Cursor should follow these rules when generating, editing, or reviewing code.
+
+---
+
+## 0) Non-Negotiables
+
+- Prefer **clarity and correctness** over cleverness.
+- Keep changes **small, cohesive, and reversible**.
+- No "magic" behaviour: every abstraction must pay rent (clear API, tests, docs).
+- Avoid introducing new libraries unless strictly necessary and justified.
+- Always match existing project conventions (naming, formatting, structure).
+
+---
+
+## 1) Repository Structure
+
+### 1.1 Recommended layout (monorepo or split repos)
+
+If monorepo:
+- `/apps/web` — React app
+- `/apps/api` — Express API
+- `/packages/shared` — shared types, validation schemas, utilities (pure, no node/browser globals)
+
+If separate repos:
+- Keep a `shared` package published privately or as a git submodule (avoid copy/paste types).
+
+### 1.2 Frontend structure (`/apps/web/src`)
+
+- `app/` — app shell: routing, providers, bootstrapping
+- `features/` — feature modules (vertical slices)
+  - `features/<feature>/components`
+  - `features/<feature>/hooks`
+  - `features/<feature>/api`
+  - `features/<feature>/types`
+  - `features/<feature>/utils`
+- `components/` — truly reusable, generic components (no business logic)
+- `lib/` — framework adapters and singletons (api client, analytics, etc.)
+- `styles/` — globals, tailwind config touchpoints
+- `routes/` — route definitions + loaders if used (keep thin)
+- `types/` — global types (prefer in `shared`)
+
+Rules:
+- **No cross-feature imports** except via explicitly exported public APIs.
+- Each `feature` must have an `index.ts` that defines its public surface.
+
+### 1.3 Backend structure (`/apps/api/src`)
+
+- `app.ts` — express app composition (no server listen)
+- `server.ts` — process entrypoint (`listen`, signals)
+- `config/` — env parsing, runtime config
+- `routes/` — route registration only (thin)
+- `controllers/` — HTTP request orchestration (thin)
+- `services/` — business logic
+- `repositories/` — persistence logic (Mongo)
+- `models/` — mongoose schemas/models (if used)
+- `middlewares/` — auth, rate limit, validation, error handling
+- `lib/` — logger, metrics, utilities
+- `types/` — api-local types (prefer shared)
+- `tests/`
+
+Rules:
+- Routes/controllers **must not** contain DB queries.
+- Services **must not** depend on Express types.
+- Repositories expose **explicit query methods** (no ad-hoc collection access elsewhere).
+
+---
+
+## 2) Type Safety and Contracts
+
+- Use TypeScript in both FE and BE.
+- Define API contracts in `packages/shared`:
+  - request/response types
+  - validation schemas (e.g., zod) shared by both sides
+- Runtime validation is mandatory at boundaries:
+  - incoming HTTP requests
+  - environment variables
+  - external webhooks
+
+Rules:
+- Backend must validate requests using shared schemas; reject with 400 + clear error shape.
+- Frontend must assume backend validation exists, but still guard UI state for UX.
+
+---
+
+## 3) Frontend Rules (React + Vite + Tailwind + shadcn)
+
+### 3.1 Component design
+
+- Prefer **composition** over inheritance.
+- Keep components:
+  - Presentational components: props in, UI out
+  - Container components: data fetching, orchestration
+- Avoid "god components." If a component > ~200 lines, split.
+- Use `cn()` util for className composition; no inline string concatenation for complex classes.
+
+### 3.2 State management
+
+- Default: local state + derived state.
+- Server state: use a dedicated query layer (React Query or equivalent if already present).
+- Global state: only for cross-cutting concerns (auth session, theme, feature flags).
+
+Rules:
+- Do not duplicate server state into global state.
+- Prefer derived selectors rather than storing computed values.
+
+### 3.3 Performance
+
+- Avoid unnecessary re-renders:
+  - stable callbacks (`useCallback`) only when needed (props to memoized children)
+  - memoize expensive computations (`useMemo`) with clear justification
+- Code-splitting:
+  - route-level lazy loading for large pages
+- Lists:
+  - paginate, virtualize, or window large lists
+- Assets:
+  - prefer SVG for icons; avoid huge images; use responsive sizes
+
+Rules:
+- No premature memoization; only add it when a measurable problem exists.
+- Never block UI with synchronous heavy loops.
+
+### 3.4 Tailwind/shadcn conventions
+
+- Use shadcn/ui primitives for consistency; extend via variants rather than one-off styling.
+- Prefer `class-variance-authority` patterns if used in the repo.
+- Keep tailwind utility classes readable:
+  - wrap long classNames
+  - extract variants for multi-state components
+
+Rules:
+- Don't fork shadcn components unless required; prefer layering via composition.
+
+### 3.5 Frontend error handling
+
+- All async calls must handle:
+  - loading state
+  - empty state
+  - error state
+- Use error boundaries for page-level failures where appropriate.
+
+Rules:
+- Never swallow errors silently; log to console in dev and to telemetry in prod (if present).
+
+---
+
+## 4) Backend Rules (Express + MongoDB)
+
+### 4.1 API design
+
+- Use RESTful conventions:
+  - `GET /resources`
+  - `GET /resources/:id`
+  - `POST /resources`
+  - `PATCH /resources/:id`
+  - `DELETE /resources/:id`
+- Standard response envelope for errors:
+  - `{ error: { code, message, details? } }`
+- Pagination is mandatory for collection endpoints:
+  - cursor-based preferred; fallback to `limit/offset` only for small datasets
+
+Rules:
+- Avoid "action" routes (`/doThing`); model actions as resources or subresources.
+
+### 4.2 MongoDB performance and correctness
+
+- Indexing:
+  - every query pattern must have an index (verify with explain plans)
+  - avoid unbounded regex scans; use text indexes where appropriate
+- Data modelling:
+  - embed when bounded and read together
+  - reference when unbounded or updated independently
+- Avoid N+1:
+  - fetch in batches; use aggregation pipelines as needed
+
+Rules:
+- Any new endpoint must include recommended indexes (document them in code comments/migrations).
+- Never return unbounded arrays inside documents without pagination.
+
+### 4.3 Security basics
+
+- Validate and sanitize inputs (schema validation, allowlists).
+- Rate limit sensitive endpoints (auth, search).
+- CORS explicitly configured (no `*` in production).
+- Use Helmet (or equivalent) if present.
+- Secrets only via env; never logged.
+
+Rules:
+- Authentication middleware must run before protected routes.
+- Authorization must be explicit per resource (RBAC/ABAC rules in services).
+
+### 4.4 Error handling and logging
+
+- Centralized error middleware.
+- Never leak stack traces in production responses.
+- Use structured logging (JSON logs) with request IDs.
+
+Rules:
+- Controllers should `next(err)` and let middleware format response.
+- Always log unexpected errors with context (userId, route, requestId).
+
+### 4.5 Reliability
+
+- Graceful shutdown:
+  - handle SIGINT/SIGTERM
+  - close server + DB connections
+- Timeouts:
+  - set request timeouts
+  - DB operation timeouts where applicable
+
+Rules:
+- Do not keep long-running work in request thread; offload to a queue if needed (future).
+
+---
+
+## 5) Shared Conventions
+
+### 5.1 Naming
+
+- Files/folders: `kebab-case` or `camelCase` consistently (match repo)
+- React components: `PascalCase.tsx`
+- Functions/vars: `camelCase`
+- Types: `PascalCase`
+- Constants: `SCREAMING_SNAKE_CASE` when truly constant
+
+Rules:
+- Avoid ambiguous names (`data`, `info`, `thing`); be specific.
+
+### 5.2 Imports
+
+- Prefer absolute imports with path aliases.
+- Order imports: external → internal → relative.
+- No circular dependencies.
+
+Rules:
+- Features must not import deep internals from other features (`../featureX/components/...`).
+
+### 5.3 Environment config
+
+- Parse env once at startup into a typed `config` object.
+- Fail fast if required env missing.
+
+Rules:
+- Never read `process.env` outside `config/`.
+
+---
+
+## 6) Testing Expectations
+
+### 6.1 Frontend
+
+- Unit tests for pure utilities.
+- Component tests for critical UI flows.
+- No snapshot-only tests for logic-heavy components.
+
+### 6.2 Backend
+
+- Unit tests for services.
+- Integration tests for repositories (using test DB).
+- API tests for core endpoints.
+
+Rules:
+- Any bug fix should include a regression test where feasible.
+
+---
+
+## 7) Code Review Checklist (Cursor must self-check)
+
+Before finalizing any change, Cursor must verify:
+
+- Architecture: code placed in correct layer (route/controller/service/repo or feature boundaries)
+- Types: no `any` introduced without justification
+- Validation: request inputs validated; unsafe data not trusted
+- Performance: no unbounded queries/lists; pagination present; indexes considered
+- Security: auth/authz enforced; secrets not exposed; CORS sensible
+- Error handling: consistent error shape; unexpected errors logged
+- Consistency: naming, formatting, import rules respected
+- Maintainability: functions small, readable; no duplication; abstraction justified
+
+---
+
+## 8) Implementation Defaults (When Cursor must choose)
+
+- Frontend data fetching: prefer an `apiClient` in `src/lib/api` + feature-level hooks in `features/<x>/api`.
+- Backend DB access: prefer repository pattern; one repository per aggregate/root model.
+- Validation: prefer shared schemas; server is source of truth for validation.
+- Pagination: cursor-based (e.g., `after`, `limit`), stable sort key required.
+- Date/time: store as ISO strings or Date objects consistently; use UTC on backend.
+
+---
+
+## 9) Output Requirements for Cursor
+
+When Cursor generates code, it must:
+
+- Include only the necessary files/changes.
+- Add/update types alongside behaviour changes.
+- Add minimal inline comments only where non-obvious.
+- Provide a brief "What changed / Why / How to test" note in PR-style summary (in plain text).
+
+---
+
+
+
+
+
+

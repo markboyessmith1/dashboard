@@ -44,10 +44,50 @@ npm install
 ```bash
 cd backend
 cp .env.example .env
-# Edit .env with your MongoDB connection string
+# Edit .env with your configuration:
+# - Supabase database credentials
+# - OpenWeatherMap API key (get a free key at https://openweathermap.org/api)
+# - OpenAI API key (for ChatGPT chat interface):
+#   OPENAI_API_KEY=your_openai_api_key
+#   OPENAI_MODEL=gpt-3.5-turbo (optional, defaults to gpt-3.5-turbo)
+# - Google OAuth credentials (for Google Calendar widget):
+#   GOOGLE_CLIENT_ID=your_client_id
+#   GOOGLE_CLIENT_SECRET=your_client_secret
+#   GOOGLE_REDIRECT_URI=https://localhost:3001/api/auth/google/callback
+#   FRONTEND_URL=https://localhost:5173
 ```
 
-3. Start MongoDB (if running locally):
+   **Important for Google OAuth**: The redirect URI must be set to the **backend** URL:
+   - ✅ Correct: `https://localhost:3001/api/auth/google/callback`
+   - ❌ Wrong: `https://localhost:5173` (this is the frontend URL)
+   
+   In Google Cloud Console:
+   1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+   2. Select your project → APIs & Services → Credentials
+   3. Edit your OAuth 2.0 Client ID
+   4. Add `https://localhost:3001/api/auth/google/callback` to "Authorized redirect URIs"
+   5. Save the changes
+
+3. Generate SSL certificates for HTTPS (required):
+```bash
+cd backend
+./scripts/generate-certs.sh
+```
+
+   Alternatively, you can manually generate certificates:
+   ```bash
+   mkdir -p backend/certs
+   openssl req -x509 -newkey rsa:4096 -nodes \
+     -keyout backend/certs/server.key \
+     -out backend/certs/server.crt \
+     -days 365 \
+     -subj "/CN=localhost" \
+     -addext "subjectAltName=DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1"
+   ```
+
+   **Note**: For production, use proper SSL certificates from a trusted Certificate Authority (CA). Self-signed certificates are only for development.
+
+4. Start MongoDB (if running locally):
 ```bash
 mongod
 ```
@@ -61,8 +101,20 @@ npm run dev
 ```
 
 This will start:
-- Frontend on http://localhost:5173
-- Backend API on http://localhost:3001
+- Frontend on https://localhost:5173
+- Backend API on https://localhost:3001
+
+**Important**: Your browser will show a security warning for self-signed certificates. This is normal for development. To proceed:
+
+1. When you see the security warning, click "Advanced" or "Show Details"
+2. Click "Proceed to localhost" or "Accept the Risk and Continue"
+3. You may need to do this for both the frontend (port 5173) and backend (port 3001) URLs
+
+**Troubleshooting**: If you see "ERR_SSL_PROTOCOL_ERROR" or "cannot create secure connection":
+- Make sure SSL certificates are generated: `cd backend && npm run generate-certs`
+- Verify certificates exist: `ls backend/certs/`
+- Restart both frontend and backend servers
+- Clear your browser cache and try again
 
 ### Building
 
@@ -110,4 +162,5 @@ Widgets are configured with:
 ## License
 
 MIT
+
 

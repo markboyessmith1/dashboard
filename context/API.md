@@ -2,7 +2,7 @@
 
 ## Base URL
 
-Development: `http://localhost:3001/api`
+Development: `https://localhost:3001/api`
 
 ## Authentication
 
@@ -373,4 +373,5 @@ Currently, there is no rate limiting implemented. This should be added for produ
 ## CORS
 
 CORS is enabled for all origins in development. In production, configure CORS to only allow your frontend domain.
+
 
