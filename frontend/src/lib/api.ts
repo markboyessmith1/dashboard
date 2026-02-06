@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { supabase } from './supabase';
 
 const api = axios.create({
   baseURL: '/api',
@@ -6,6 +7,28 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// Add auth token to requests
+api.interceptors.request.use(async (config) => {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session?.access_token) {
+    config.headers.Authorization = `Bearer ${session.access_token}`;
+  }
+  return config;
+});
+
+// Handle 401 responses
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (error.response?.status === 401) {
+      // Clear session and redirect to login
+      await supabase.auth.signOut();
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
 
 export interface CalendarAccount {
   id?: string;
@@ -21,7 +44,7 @@ export interface Widget {
   position: { x: number; y: number };
   size: { width: number; height: number };
   dataSource: {
-    type: 'rest' | 'database' | 'filesystem' | 'weather' | 'todoist' | 'googlenews' | 'stock' | 'googlecalendar' | 'icloudcalendar' | 'crypto' | 'skynews' | 'monocle24' | 'notion';
+    type: 'rest' | 'database' | 'filesystem' | 'weather' | 'todoist' | 'googlenews' | 'stock' | 'googlecalendar' | 'icloudcalendar' | 'crypto' | 'skynews' | 'monocle24' | 'notion' | 'llmranking';
     config: Record<string, any>;
   };
   refreshInterval?: number;

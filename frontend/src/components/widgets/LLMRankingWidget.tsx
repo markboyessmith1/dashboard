@@ -1,4 +1,3 @@
-import React from 'react';
 import { Widget } from './Widget';
 import { useWidgetData } from '@/hooks/useWidgetData';
 import type { Widget as WidgetType } from '@/lib/api';

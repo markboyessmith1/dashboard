@@ -12,7 +12,7 @@ export interface CalendarAccount {
 }
 
 export interface DataSourceConfig {
-  type: 'rest' | 'database' | 'filesystem' | 'weather' | 'todoist' | 'googlenews' | 'stock' | 'googlecalendar' | 'icloudcalendar' | 'crypto' | 'skynews' | 'monocle24' | 'notion';
+  type: 'rest' | 'database' | 'filesystem' | 'weather' | 'todoist' | 'googlenews' | 'stock' | 'googlecalendar' | 'icloudcalendar' | 'crypto' | 'skynews' | 'monocle24' | 'notion' | 'llmranking';
   config: Record<string, any> & {
     // Legacy Google Calendar config (for backward compatibility)
     accessToken?: string;

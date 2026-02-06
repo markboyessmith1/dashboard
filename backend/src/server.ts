@@ -14,6 +14,18 @@ import chatRoutes from './routes/chat';
 
 dotenv.config();
 
+// Validate Supabase environment variables
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+
+if (!SUPABASE_URL) {
+  console.warn('Warning: SUPABASE_URL environment variable is not set. Supabase client operations will fail.');
+}
+
+if (!SUPABASE_ANON_KEY) {
+  console.warn('Warning: SUPABASE_ANON_KEY environment variable is not set. Supabase client operations will fail.');
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -21,7 +33,10 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: process.env.FRONTEND_URL || 'https://localhost:5173',
+  credentials: true,
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true })); // Support form submissions
 

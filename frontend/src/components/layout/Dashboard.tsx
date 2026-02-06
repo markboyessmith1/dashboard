@@ -36,41 +36,24 @@ function createCombinedGrid(secondRowWidgets: Widget[], thirdRowWidgets: Widget[
     ...(thirdRowWidgets || []).map(w => ({ widget: w, sourceRow: 2 }))
   ];
   
-  // Find news widgets (googlenews or skynews) - they should span both rows
-  const newsWidgets = allWidgets.filter(item => 
-    item.widget.type === 'googlenews' || item.widget.type === 'skynews'
-  );
+  // Find widgets that span multiple rows (height === 2)
+  // These are Todoist (todoist) and Google Calendar (googlecalendar)
+  const spanningWidgets = allWidgets.filter(item => {
+    const height = item.widget.size?.height ?? 1;
+    return height === 2 && (item.widget.type === 'todoist' || item.widget.type === 'googlecalendar');
+  });
   
-  // Place news widgets first (they span rows)
-  for (const newsItem of newsWidgets) {
-    const desiredX = newsItem.widget.position.x ?? 0;
+  // Place spanning widgets first
+  for (const spanningItem of spanningWidgets) {
+    const desiredX = spanningItem.widget.position.x ?? 0;
     const clampedX = Math.max(0, Math.min(desiredX, columns - 1));
+    const height = spanningItem.widget.size?.height ?? 1;
     
     placed.push({
-      widget: newsItem.widget,
+      widget: spanningItem.widget,
       column: clampedX,
-      row: 1,
-      rowSpan: 2
-    });
-  }
-  
-  // Find calendar widgets (googlecalendar) - grid setup: row start 2 / column start 2 / row end 3 / column end 2
-  // This means: row 2, column 2, row span 1, column span 1
-  const calendarWidgets = allWidgets.filter(item => 
-    item.widget.type === 'googlecalendar'
-  );
-  
-  // Place calendar widgets with explicit grid positioning
-  for (const calendarItem of calendarWidgets) {
-    // Grid: row start 2, column start 2, row end 3, column end 2
-    // In combined grid: row 2 (which is sourceRow 2, thirdRowWidgets), column 1 (x: 1)
-    // Row span: 3 - 2 = 1, Column span: 2 - 2 = 0, but that doesn't make sense, so use 1
-    placed.push({
-      widget: calendarItem.widget,
-      column: 1, // column 2 in grid (x: 1)
-      row: 2, // row 2 in combined grid (sourceRow 2)
-      rowSpan: 1, // row end 3 - row start 2 = 1
-      colSpan: 1 // column end 2 - column start 2 = 0, but use 1 for single column
+      row: 1, // Start at row 1 (which is row 2 in the overall grid)
+      rowSpan: height === 2 ? 2 : 1
     });
   }
   
@@ -78,9 +61,8 @@ function createCombinedGrid(secondRowWidgets: Widget[], thirdRowWidgets: Widget[
   const columnMap = new Map<number, typeof allWidgets>();
   
   for (const item of allWidgets) {
-    // Skip news widgets and calendar widgets as they're already placed
-    if (newsWidgets.some(n => n.widget.id === item.widget.id)) continue;
-    if (calendarWidgets.some(c => c.widget.id === item.widget.id)) continue;
+    // Skip spanning widgets as they're already placed
+    if (spanningWidgets.some(s => s.widget.id === item.widget.id)) continue;
     
     const desiredX = item.widget.position.x ?? 0;
     const clampedX = Math.max(0, Math.min(desiredX, columns - 1));
@@ -357,7 +339,7 @@ export function Dashboard({ children, firstRowWidgets, secondRowWidgets, thirdRo
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
         display: 'grid',
-        gridTemplateRows: 'auto 1fr 1fr',
+        gridTemplateRows: 'auto 0.5fr 1fr',
         gap: '20px',
       }}
     >
@@ -386,7 +368,7 @@ export function Dashboard({ children, firstRowWidgets, secondRowWidgets, thirdRo
           : (children && Array.isArray(children) ? children.slice(0, 4) : null)}
       </div>
       
-      {/* Combined rows 2 and 3: 3fr, 3 columns, 2 rows */}
+      {/* Combined rows 2 and 3: 1fr each, 3 columns, 2 rows */}
       <div 
         className="grid grid-cols-3 gap-[20px] items-stretch min-h-0" 
         style={{ 

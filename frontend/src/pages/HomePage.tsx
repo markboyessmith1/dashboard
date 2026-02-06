@@ -655,9 +655,8 @@ export function HomePage() {
         }
       }
       
-      // Ensure exactly one Google Calendar widget exists at position {x: 1, y: 2} (grid: row start 2 / column start 2 / row end 3 / column end 2)
-      // Grid setup: row start 2, column start 2, row end 3, column end 2
-      // Position: x: 1 (column 2), y: 2 (row 2 in combined grid), size: width 1, height 1
+      // Ensure exactly one Google Calendar widget exists at position {x: 2, y: 1} (column 3, row 2)
+      // Position: x: 2 (column 3), y: 1 (row 2), size: width 1, height 2 (spans rows 2-3)
       const googleCalendarWidgets = widgetsList.filter(w => w.type === 'googlecalendar');
       
       if (googleCalendarWidgets.length === 0) {
@@ -666,8 +665,8 @@ export function HomePage() {
           const newGoogleCalendarWidget = await widgetApi.create({
             type: 'googlecalendar',
             title: 'Google Calendar',
-            position: { x: 1, y: 2 },
-            size: { width: 1, height: 1 },
+            position: { x: 2, y: 1 },
+            size: { width: 1, height: 2 },
             dataSource: {
               type: 'googlecalendar',
               config: {},
@@ -680,9 +679,9 @@ export function HomePage() {
         }
       } else if (googleCalendarWidgets.length > 1) {
         // Multiple Google Calendar widgets exist - keep only one
-        // Prefer the one at position {x: 1, y: 2}, otherwise keep the first one
+        // Prefer the one at position {x: 2, y: 1}, otherwise keep the first one
         const widgetToKeep = googleCalendarWidgets.find(
-          w => w.position.x === 1 && w.position.y === 2
+          w => w.position.x === 2 && w.position.y === 1
         ) || googleCalendarWidgets[0];
         
         // Delete all other Google Calendar widgets
@@ -698,16 +697,16 @@ export function HomePage() {
         
         // Ensure the kept widget is configured correctly
         const needsUpdate = 
-          widgetToKeep.position.x !== 1 || 
-          widgetToKeep.position.y !== 2 ||
+          widgetToKeep.position.x !== 2 || 
+          widgetToKeep.position.y !== 1 ||
           widgetToKeep.size.width !== 1 ||
-          widgetToKeep.size.height !== 1;
+          widgetToKeep.size.height !== 2;
         
         if (needsUpdate) {
           try {
             const updatedWidget = await widgetApi.update(widgetToKeep.id, {
-              position: { x: 1, y: 2 },
-              size: { width: 1, height: 1 },
+              position: { x: 2, y: 1 },
+              size: { width: 1, height: 2 },
             });
             widgetsList = widgetsList.map(w => 
               w.id === widgetToKeep.id ? updatedWidget.data : w
@@ -720,16 +719,16 @@ export function HomePage() {
         // Exactly one Google Calendar widget exists - ensure it's configured correctly
         const googleCalendarWidget = googleCalendarWidgets[0];
         const needsUpdate = 
-          googleCalendarWidget.position.x !== 1 || 
-          googleCalendarWidget.position.y !== 2 ||
+          googleCalendarWidget.position.x !== 2 || 
+          googleCalendarWidget.position.y !== 1 ||
           googleCalendarWidget.size.width !== 1 ||
-          googleCalendarWidget.size.height !== 1;
+          googleCalendarWidget.size.height !== 2;
         
         if (needsUpdate) {
           try {
             const updatedWidget = await widgetApi.update(googleCalendarWidget.id, {
-              position: { x: 1, y: 2 },
-              size: { width: 1, height: 1 },
+              position: { x: 2, y: 1 },
+              size: { width: 1, height: 2 },
             });
             widgetsList = widgetsList.map(w => 
               w.id === googleCalendarWidget.id ? updatedWidget.data : w
@@ -740,7 +739,7 @@ export function HomePage() {
         }
       }
       
-      // Ensure exactly one Notion widget exists at position {x: 2, y: 1} (column 3, row 2)
+      // Ensure exactly one Notion widget exists at position {x: 0, y: 2} (column 1, row 3)
       const notionWidgets = widgetsList.filter(w => w.type === 'notion');
       
       if (notionWidgets.length === 0) {
@@ -749,7 +748,7 @@ export function HomePage() {
           const newNotionWidget = await widgetApi.create({
             type: 'notion',
             title: 'Notes',
-            position: { x: 2, y: 1 },
+            position: { x: 0, y: 2 },
             size: { width: 1, height: 1 },
             dataSource: {
               type: 'notion',
@@ -763,9 +762,9 @@ export function HomePage() {
         }
       } else if (notionWidgets.length > 1) {
         // Multiple Notion widgets exist - keep only one
-        // Prefer the one at position {x: 2, y: 1}, otherwise keep the first one
+        // Prefer the one at position {x: 0, y: 2}, otherwise keep the first one
         const widgetToKeep = notionWidgets.find(
-          w => w.position.x === 2 && w.position.y === 1
+          w => w.position.x === 0 && w.position.y === 2
         ) || notionWidgets[0];
         
         // Delete all other Notion widgets
@@ -781,15 +780,15 @@ export function HomePage() {
         
         // Ensure the kept widget is configured correctly
         const needsUpdate = 
-          widgetToKeep.position.x !== 2 || 
-          widgetToKeep.position.y !== 1 ||
+          widgetToKeep.position.x !== 0 || 
+          widgetToKeep.position.y !== 2 ||
           widgetToKeep.size.width !== 1 ||
           widgetToKeep.size.height !== 1;
         
         if (needsUpdate) {
           try {
             const updatedWidget = await widgetApi.update(widgetToKeep.id, {
-              position: { x: 2, y: 1 },
+              position: { x: 0, y: 2 },
               size: { width: 1, height: 1 },
             });
             widgetsList = widgetsList.map(w => 
@@ -803,15 +802,15 @@ export function HomePage() {
         // Exactly one Notion widget exists - ensure it's configured correctly
         const notionWidget = notionWidgets[0];
         const needsUpdate = 
-          notionWidget.position.x !== 2 || 
-          notionWidget.position.y !== 1 ||
+          notionWidget.position.x !== 0 || 
+          notionWidget.position.y !== 2 ||
           notionWidget.size.width !== 1 ||
           notionWidget.size.height !== 1;
         
         if (needsUpdate) {
           try {
             const updatedWidget = await widgetApi.update(notionWidget.id, {
-              position: { x: 2, y: 1 },
+              position: { x: 0, y: 2 },
               size: { width: 1, height: 1 },
             });
             widgetsList = widgetsList.map(w => 

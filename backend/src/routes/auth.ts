@@ -20,8 +20,8 @@ router.get('/google', async (req, res) => {
       return res.status(400).json({ error: 'widgetId query parameter is required' });
     }
 
-    // Verify widget exists
-    const widget = await widgetService.getWidgetById(widgetId);
+    // Verify widget exists (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(widgetId);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -73,8 +73,8 @@ router.get('/google/callback', async (req, res) => {
     fetch('http://127.0.0.1:7243/ingest/002b75fd-daf8-4504-98ae-f508ca729efa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'auth.ts:53',message:'Tokens received from exchange',data:{hasAccessToken:!!tokens.accessToken,hasRefreshToken:!!tokens.refreshToken,state},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'H2'})}).catch(()=>{});
     // #endregion
 
-    // Update widget config with tokens
-    const widget = await widgetService.getWidgetById(state);
+    // Update widget config with tokens (use admin methods for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(state);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -97,7 +97,7 @@ router.get('/google/callback', async (req, res) => {
           : acc
       );
 
-      await widgetService.updateWidget(state, {
+      await widgetService.updateWidgetAdmin(state, {
         dataSource: {
           ...widget.dataSource,
           config: {
@@ -119,7 +119,7 @@ router.get('/google/callback', async (req, res) => {
         calendarIds: ['primary'],
       };
 
-      await widgetService.addCalendarAccount(state, newAccount);
+      await widgetService.addCalendarAccountAdmin(state, newAccount);
     }
 
     // Redirect back to frontend with success
@@ -148,8 +148,8 @@ router.get('/icloud', async (req, res) => {
       return res.status(400).json({ error: 'widgetId query parameter is required' });
     }
 
-    // Verify widget exists
-    const widget = await widgetService.getWidgetById(widgetId);
+    // Verify widget exists (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(widgetId);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -179,8 +179,8 @@ router.post('/icloud/submit', async (req, res) => {
       return res.status(400).json({ error: 'email and appSpecificPassword are required' });
     }
 
-    // Verify widget exists
-    const widget = await widgetService.getWidgetById(widgetId);
+    // Verify widget exists (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(widgetId);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -207,7 +207,7 @@ router.post('/icloud/submit', async (req, res) => {
       calendarIds: [],
     };
 
-    const addedAccount = await widgetService.addCalendarAccount(widgetId, account);
+    const addedAccount = await widgetService.addCalendarAccountAdmin(widgetId, account);
 
     // Redirect to callback with success
     const frontendUrl = process.env.FRONTEND_URL || 'https://localhost:5173';
@@ -259,8 +259,8 @@ router.post('/icloud', async (req, res) => {
       return res.status(400).json({ error: 'email and appSpecificPassword are required' });
     }
 
-    // Verify widget exists
-    const widget = await widgetService.getWidgetById(widgetId);
+    // Verify widget exists (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(widgetId);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -284,7 +284,7 @@ router.post('/icloud', async (req, res) => {
       calendarIds: [],
     };
 
-    const addedAccount = await widgetService.addCalendarAccount(widgetId, account);
+    const addedAccount = await widgetService.addCalendarAccountAdmin(widgetId, account);
 
     res.json({ 
       success: true, 
@@ -309,8 +309,8 @@ router.get('/notion', async (req, res) => {
       return res.status(400).json({ error: 'widgetId query parameter is required' });
     }
 
-    // Verify widget exists
-    const widget = await widgetService.getWidgetById(widgetId);
+    // Verify widget exists (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(widgetId);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
@@ -345,13 +345,13 @@ router.get('/notion/callback', async (req, res) => {
     // Exchange code for tokens
     const tokens = await notionService.exchangeCodeForTokens(code);
 
-    // Update widget config with access token
-    const widget = await widgetService.getWidgetById(state);
+    // Update widget config with access token (use admin method for OAuth routes)
+    const widget = await widgetService.getWidgetByIdAdmin(state);
     if (!widget) {
       return res.status(404).json({ error: 'Widget not found' });
     }
 
-    await widgetService.updateWidget(state, {
+    await widgetService.updateWidgetAdmin(state, {
       dataSource: {
         ...widget.dataSource,
         config: {

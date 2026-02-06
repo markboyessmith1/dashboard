@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Widget } from './Widget';
 import { useWidgetData } from '@/hooks/useWidgetData';
 import type { Widget as WidgetType } from '@/lib/api';
@@ -98,13 +98,19 @@ export function GoogleNewsWidget({ widget }: { widget: WidgetType }) {
   }, [isSingleTopic, singleTopic, data]);
 
   // Fetch summary for a category or topic
-  const fetchSummary = async (category: Category | string) => {
-    // Skip if already loading or already have summary
-    if (summaryLoading[category] || summaries[category]) {
+  const fetchSummary = useCallback(async (category: Category | string) => {
+    // Skip if already loading or already have a non-empty summary
+    if (summaryLoading[category] || (summaries[category] && summaries[category].trim().length > 0)) {
       return;
     }
 
-    const categoryStories = getCategoryStories(category);
+    if (!data) return;
+    
+    // Filter stories by category (case-insensitive)
+    const categoryStories = data.filter(story => 
+      story.topic.toLowerCase() === category.toLowerCase()
+    );
+    
     if (categoryStories.length === 0) {
       return;
     }
@@ -121,12 +127,16 @@ export function GoogleNewsWidget({ widget }: { widget: WidgetType }) {
       });
 
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Failed to fetch summary for ${category}:`, response.status, errorText);
         throw new Error('Failed to fetch summary');
       }
 
       const result = await response.json();
-      if (result.summary) {
+      if (result.summary && result.summary.trim().length > 0) {
         setSummaries(prev => ({ ...prev, [category]: result.summary }));
+      } else if (result.error) {
+        console.error(`Summary API error for ${category}:`, result.error);
       }
     } catch (error) {
       console.error(`Failed to fetch summary for ${category}:`, error);
@@ -134,21 +144,21 @@ export function GoogleNewsWidget({ widget }: { widget: WidgetType }) {
     } finally {
       setSummaryLoading(prev => ({ ...prev, [category]: false }));
     }
-  };
+  }, [widget.id, data, summaryLoading, summaries]);
 
   // Fetch summary when category changes or data refreshes (multi-topic mode)
   useEffect(() => {
     if (!isSingleTopic && data && selectedCategory && availableCategories.includes(selectedCategory)) {
       fetchSummary(selectedCategory);
     }
-  }, [data, selectedCategory, widget.id, isSingleTopic, availableCategories]);
+  }, [data, selectedCategory, widget.id, isSingleTopic, availableCategories, fetchSummary]);
 
   // Fetch summary for single-topic mode
   useEffect(() => {
     if (isSingleTopic && singleTopic && data && singleTopicStories.length > 0) {
       fetchSummary(singleTopic);
     }
-  }, [isSingleTopic, singleTopic, data, singleTopicStories.length, widget.id]);
+  }, [isSingleTopic, singleTopic, data, singleTopicStories.length, widget.id, fetchSummary]);
 
   // Parse summary text and link key concepts/products to source articles
   const parseSummaryWithLinks = (summary: string, stories: NewsStory[]): React.ReactElement[] => {
@@ -276,14 +286,14 @@ export function GoogleNewsWidget({ widget }: { widget: WidgetType }) {
     return (
       <div className="space-y-3">
         {/* Summary Section */}
-        {(summaryLoading[category] || summaries[category]) && (
+        {(summaryLoading[category] || (summaries[category] && summaries[category].trim().length > 0)) && (
           <div className="bg-white dark:bg-white rounded-lg p-6 mb-4">
             {summaryLoading[category] ? (
               <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-700">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Generating summary...</span>
               </div>
-            ) : summaries[category] ? (
+            ) : (summaries[category] && summaries[category].trim().length > 0) ? (
               <div className="text-gray-900 dark:text-gray-900" style={{ fontFamily: '"Noto Serif", serif', fontSize: '18px', lineHeight: '1.3' }}>
                 <p>{parseSummaryWithLinks(summaries[category], categoryStories)}</p>
               </div>

@@ -4,16 +4,17 @@ import {
   LayoutDashboard, 
   Home, 
   Bot,
-  User, 
   Folder, 
   MoreHorizontal,
   Star,
   ChevronLeft,
   ChevronRight,
   Settings,
-  HelpCircle
+  HelpCircle,
+  LogOut
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 
 interface SidebarProps {
   className?: string;
@@ -21,6 +22,7 @@ interface SidebarProps {
 
 export function Sidebar({ className }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const { user, signOut } = useAuth();
 
   return (
     <div className={cn(
@@ -126,6 +128,38 @@ export function Sidebar({ className }: SidebarProps) {
                 <span className="text-sm text-gray-700 dark:text-gray-300">Dashboard</span>
               </button>
             </div>
+          </div>
+
+          {/* User section */}
+          <div className="mt-auto pt-4 border-t border-gray-200 dark:border-gray-800">
+            {user && (
+              <div className="mb-3 px-3 py-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center">
+                    <span className="text-white text-xs font-semibold">
+                      {user.email?.charAt(0).toUpperCase() || 'U'}
+                    </span>
+                  </div>
+                  {!isCollapsed && (
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-gray-900 dark:text-gray-100 truncate">
+                        {user.email}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            <button
+              onClick={signOut}
+              className={cn(
+                "w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-left transition-colors",
+                "text-gray-700 dark:text-gray-300"
+              )}
+            >
+              <LogOut className="w-4 h-4" />
+              {!isCollapsed && <span className="text-sm">Sign out</span>}
+            </button>
           </div>
         </div>
       )}

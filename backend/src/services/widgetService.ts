@@ -1,4 +1,4 @@
-import { getDatabase } from '../config/database';
+import { createSupabaseClient, getSupabaseAdminClient } from '../config/supabase';
 import { Widget, widgetToJSON, CalendarAccount } from '../models/Widget';
 import { dataSourceService } from './dataSourceService';
 import { todoistService } from './todoistService';
@@ -8,212 +8,194 @@ import { notionService } from './notionService';
 import { llmRankingService } from './llmRankingService';
 
 export class WidgetService {
-  async getAllWidgets(): Promise<Widget[]> {
-    const db = getDatabase();
-    const result = await db.query(`
-      SELECT 
-        id,
-        type,
-        title,
-        position,
-        size,
-        data_source as "dataSource",
-        refresh_interval as "refreshInterval",
-        created_at as "createdAt",
-        updated_at as "updatedAt"
-      FROM widgets
-      ORDER BY (position->>'y')::int ASC, (position->>'x')::int ASC
-    `);
-    return result.rows.map((row: any) => ({
-      ...row,
+  async getAllWidgets(userId: string, accessToken: string): Promise<Widget[]> {
+    const supabase = createSupabaseClient(accessToken);
+    const { data, error } = await supabase
+      .from('widgets')
+      .select('*')
+      .eq('user_id', userId)
+      .order('position->y', { ascending: true })
+      .order('position->x', { ascending: true });
+
+    if (error) {
+      throw new Error(`Failed to fetch widgets: ${error.message}`);
+    }
+
+    return (data || []).map((row: any) => ({
+      id: row.id,
+      type: row.type,
+      title: row.title,
       position: typeof row.position === 'string' ? JSON.parse(row.position) : row.position,
       size: typeof row.size === 'string' ? JSON.parse(row.size) : row.size,
-      dataSource: typeof row.dataSource === 'string' ? JSON.parse(row.dataSource) : row.dataSource,
+      dataSource: typeof row.data_source === 'string' ? JSON.parse(row.data_source) : row.data_source,
+      refreshInterval: row.refresh_interval,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
     })).map(widgetToJSON);
   }
 
-  async getWidgetsByDashboard(dashboardName: string): Promise<Widget[]> {
-    const db = getDatabase();
+  async getWidgetsByDashboard(userId: string, dashboardName: string, accessToken: string): Promise<Widget[]> {
+    const supabase = createSupabaseClient(accessToken);
     
-    // First, get the dashboard by name
-    const dashboardResult = await db.query(
-      `SELECT widgets FROM dashboards WHERE name = $1 LIMIT 1`,
-      [dashboardName]
-    );
+    // First, get the dashboard by name and user_id
+    const { data: dashboardData, error: dashboardError } = await supabase
+      .from('dashboards')
+      .select('widgets')
+      .eq('user_id', userId)
+      .eq('name', dashboardName)
+      .single();
     
-    if (!dashboardResult.rows[0] || !dashboardResult.rows[0].widgets || dashboardResult.rows[0].widgets.length === 0) {
-      // Dashboard doesn't exist or has no widgets, return empty array
+    if (dashboardError || !dashboardData || !dashboardData.widgets || dashboardData.widgets.length === 0) {
       return [];
     }
     
-    const widgetIds = dashboardResult.rows[0].widgets;
+    const widgetIds = dashboardData.widgets;
     
-    // Query widgets by IDs
     if (widgetIds.length === 0) {
       return [];
     }
     
-    // Use ANY operator for array matching in PostgreSQL
-    const result = await db.query(`
-      SELECT 
-        id,
-        type,
-        title,
-        position,
-        size,
-        data_source as "dataSource",
-        refresh_interval as "refreshInterval",
-        created_at as "createdAt",
-        updated_at as "updatedAt"
-      FROM widgets
-      WHERE id = ANY($1)
-      ORDER BY (position->>'y')::int ASC, (position->>'x')::int ASC
-    `, [widgetIds]);
-    
-    return result.rows.map((row: any) => ({
-      ...row,
+    // Query widgets by IDs (RLS will ensure user can only access their own widgets)
+    const { data, error } = await supabase
+      .from('widgets')
+      .select('*')
+      .in('id', widgetIds)
+      .eq('user_id', userId)
+      .order('position->y', { ascending: true })
+      .order('position->x', { ascending: true });
+
+    if (error) {
+      throw new Error(`Failed to fetch widgets: ${error.message}`);
+    }
+
+    return (data || []).map((row: any) => ({
+      id: row.id,
+      type: row.type,
+      title: row.title,
       position: typeof row.position === 'string' ? JSON.parse(row.position) : row.position,
       size: typeof row.size === 'string' ? JSON.parse(row.size) : row.size,
-      dataSource: typeof row.dataSource === 'string' ? JSON.parse(row.dataSource) : row.dataSource,
+      dataSource: typeof row.data_source === 'string' ? JSON.parse(row.data_source) : row.data_source,
+      refreshInterval: row.refresh_interval,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
     })).map(widgetToJSON);
   }
 
-  async getWidgetById(id: string): Promise<Widget | null> {
-    const db = getDatabase();
-    const result = await db.query(
-      `SELECT 
-        id,
-        type,
-        title,
-        position,
-        size,
-        data_source as "dataSource",
-        refresh_interval as "refreshInterval",
-        created_at as "createdAt",
-        updated_at as "updatedAt"
-      FROM widgets
-      WHERE id = $1`,
-      [id]
-    );
-    if (!result.rows[0]) return null;
-    const row = result.rows[0];
+  async getWidgetById(id: string, userId: string, accessToken: string): Promise<Widget | null> {
+    const supabase = createSupabaseClient(accessToken);
+    const { data, error } = await supabase
+      .from('widgets')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .single();
+
+    if (error || !data) {
+      return null;
+    }
+
     return widgetToJSON({
-      ...row,
-      position: typeof row.position === 'string' ? JSON.parse(row.position) : row.position,
-      size: typeof row.size === 'string' ? JSON.parse(row.size) : row.size,
-      dataSource: typeof row.dataSource === 'string' ? JSON.parse(row.dataSource) : row.dataSource,
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      position: typeof data.position === 'string' ? JSON.parse(data.position) : data.position,
+      size: typeof data.size === 'string' ? JSON.parse(data.size) : data.size,
+      dataSource: typeof data.data_source === 'string' ? JSON.parse(data.data_source) : data.data_source,
+      refreshInterval: data.refresh_interval,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
     });
   }
 
-  async createWidget(widgetData: Omit<Widget, 'id' | 'createdAt' | 'updatedAt'>): Promise<Widget> {
-    const db = getDatabase();
-    const result = await db.query(
-      `INSERT INTO widgets (type, title, position, size, data_source, refresh_interval)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING 
-         id,
-         type,
-         title,
-         position,
-         size,
-         data_source as "dataSource",
-         refresh_interval as "refreshInterval",
-         created_at as "createdAt",
-         updated_at as "updatedAt"`,
-      [
-        widgetData.type,
-        widgetData.title,
-        JSON.stringify(widgetData.position),
-        JSON.stringify(widgetData.size),
-        JSON.stringify(widgetData.dataSource),
-        widgetData.refreshInterval || null,
-      ]
-    );
-    const row = result.rows[0];
+  async createWidget(widgetData: Omit<Widget, 'id' | 'createdAt' | 'updatedAt'>, userId: string, accessToken: string): Promise<Widget> {
+    const supabase = createSupabaseClient(accessToken);
+    const { data, error } = await supabase
+      .from('widgets')
+      .insert({
+        user_id: userId,
+        type: widgetData.type,
+        title: widgetData.title,
+        position: widgetData.position,
+        size: widgetData.size,
+        data_source: widgetData.dataSource,
+        refresh_interval: widgetData.refreshInterval || null,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error(`Failed to create widget: ${error?.message || 'Unknown error'}`);
+    }
+
     return widgetToJSON({
-      ...row,
-      position: typeof row.position === 'string' ? JSON.parse(row.position) : row.position,
-      size: typeof row.size === 'string' ? JSON.parse(row.size) : row.size,
-      dataSource: typeof row.dataSource === 'string' ? JSON.parse(row.dataSource) : row.dataSource,
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      position: typeof data.position === 'string' ? JSON.parse(data.position) : data.position,
+      size: typeof data.size === 'string' ? JSON.parse(data.size) : data.size,
+      dataSource: typeof data.data_source === 'string' ? JSON.parse(data.data_source) : data.data_source,
+      refreshInterval: data.refresh_interval,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
     });
   }
 
-  async updateWidget(id: string, updates: Partial<Widget>): Promise<Widget | null> {
-    const db = getDatabase();
-    const setClause: string[] = [];
-    const values: any[] = [];
-    let paramIndex = 1;
+  async updateWidget(id: string, updates: Partial<Widget>, userId: string, accessToken: string): Promise<Widget | null> {
+    const updateData: any = {};
 
-    if (updates.type !== undefined) {
-      setClause.push(`type = $${paramIndex++}`);
-      values.push(updates.type);
-    }
-    if (updates.title !== undefined) {
-      setClause.push(`title = $${paramIndex++}`);
-      values.push(updates.title);
-    }
-    if (updates.position !== undefined) {
-      setClause.push(`position = $${paramIndex++}`);
-      values.push(JSON.stringify(updates.position));
-    }
-    if (updates.size !== undefined) {
-      setClause.push(`size = $${paramIndex++}`);
-      values.push(JSON.stringify(updates.size));
-    }
-    if (updates.dataSource !== undefined) {
-      setClause.push(`data_source = $${paramIndex++}`);
-      values.push(JSON.stringify(updates.dataSource));
-    }
-    if (updates.refreshInterval !== undefined) {
-      setClause.push(`refresh_interval = $${paramIndex++}`);
-      values.push(updates.refreshInterval);
+    if (updates.type !== undefined) updateData.type = updates.type;
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.position !== undefined) updateData.position = updates.position;
+    if (updates.size !== undefined) updateData.size = updates.size;
+    if (updates.dataSource !== undefined) updateData.data_source = updates.dataSource;
+    if (updates.refreshInterval !== undefined) updateData.refresh_interval = updates.refreshInterval;
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getWidgetById(id, userId, accessToken);
     }
 
-    if (setClause.length === 0) {
-      return this.getWidgetById(id);
+    const supabase = createSupabaseClient(accessToken);
+    const { data, error } = await supabase
+      .from('widgets')
+      .update(updateData)
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (error || !data) {
+      return null;
     }
 
-    setClause.push(`updated_at = NOW()`);
-    values.push(id);
-
-    const result = await db.query(
-      `UPDATE widgets 
-       SET ${setClause.join(', ')}
-       WHERE id = $${paramIndex}
-       RETURNING 
-         id,
-         type,
-         title,
-         position,
-         size,
-         data_source as "dataSource",
-         refresh_interval as "refreshInterval",
-         created_at as "createdAt",
-         updated_at as "updatedAt"`,
-      values
-    );
-
-    if (!result.rows[0]) return null;
-    const row = result.rows[0];
     return widgetToJSON({
-      ...row,
-      position: typeof row.position === 'string' ? JSON.parse(row.position) : row.position,
-      size: typeof row.size === 'string' ? JSON.parse(row.size) : row.size,
-      dataSource: typeof row.dataSource === 'string' ? JSON.parse(row.dataSource) : row.dataSource,
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      position: typeof data.position === 'string' ? JSON.parse(data.position) : data.position,
+      size: typeof data.size === 'string' ? JSON.parse(data.size) : data.size,
+      dataSource: typeof data.data_source === 'string' ? JSON.parse(data.data_source) : data.data_source,
+      refreshInterval: data.refresh_interval,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
     });
   }
 
-  async deleteWidget(id: string): Promise<boolean> {
-    const db = getDatabase();
-    const result = await db.query('DELETE FROM widgets WHERE id = $1', [id]);
-    return (result.rowCount || 0) > 0;
+  async deleteWidget(id: string, userId: string, accessToken: string): Promise<boolean> {
+    const supabase = createSupabaseClient(accessToken);
+    const { error } = await supabase
+      .from('widgets')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', userId);
+
+    return !error;
   }
 
-  async getWidgetData(id: string): Promise<any> {
+  async getWidgetData(id: string, userId: string, accessToken: string): Promise<any> {
     // #region agent log
     fetch('http://127.0.0.1:7243/ingest/002b75fd-daf8-4504-98ae-f508ca729efa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'widgetService.ts:164',message:'getWidgetData entry',data:{widgetId:id},timestamp:Date.now(),sessionId:'debug-session',runId:'run17',hypothesisId:'DA'})}).catch(()=>{});
     // #endregion
-    const widget = await this.getWidgetById(id);
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -244,9 +226,9 @@ export class WidgetService {
       // If accounts array exists, fetch from all accounts
       if (accounts.length > 0) {
         // Clean up any invalid data before processing
-        await this.cleanupInvalidAccountData(id);
+        await this.cleanupInvalidAccountData(id, userId, accessToken);
         // Reload widget to get cleaned data
-        const cleanedWidget = await this.getWidgetById(id);
+        const cleanedWidget = await this.getWidgetById(id, userId, accessToken);
         const cleanedConfig = cleanedWidget?.dataSource.config;
         const cleanedAccounts = cleanedConfig?.accounts || [];
 
@@ -312,20 +294,20 @@ export class WidgetService {
                 return [];
               }
               
-              // Update account config if tokens were refreshed
-              if (result.updatedConfig && account.id) {
-                const updatedAccounts = cleanedAccounts.map((acc: CalendarAccount) => 
-                  acc.id === account.id 
-                    ? { ...acc, ...result.updatedConfig }
-                    : acc
-                );
-                await this.updateWidget(id, {
-                  dataSource: {
-                    ...cleanedWidget!.dataSource,
-                    config: { ...cleanedConfig, accounts: updatedAccounts },
-                  },
-                });
-              }
+        // Update account config if tokens were refreshed
+        if (result.updatedConfig && account.id) {
+          const updatedAccounts = cleanedAccounts.map((acc: CalendarAccount) => 
+            acc.id === account.id 
+              ? { ...acc, ...result.updatedConfig }
+              : acc
+          );
+          await this.updateWidget(id, {
+            dataSource: {
+              ...cleanedWidget!.dataSource,
+              config: { ...cleanedConfig, accounts: updatedAccounts },
+            },
+          }, userId, accessToken);
+        }
               
               return result.data || [];
             } else if (account.type === 'icloud') {
@@ -461,7 +443,7 @@ export class WidgetService {
               ...widget.dataSource,
               config: result.updatedConfig,
             },
-          });
+          }, userId, accessToken);
         } catch (updateError) {
           // Don't throw - config update failure shouldn't block data return
         }
@@ -478,8 +460,8 @@ export class WidgetService {
     return result.data;
   }
 
-  async createTodoistTask(id: string, content: string, options?: { due?: string; priority?: number; projectId?: string }): Promise<any> {
-    const widget = await this.getWidgetById(id);
+  async createTodoistTask(id: string, content: string, userId: string, accessToken: string, options?: { due?: string; priority?: number; projectId?: string }): Promise<any> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -496,8 +478,8 @@ export class WidgetService {
     return result.data;
   }
 
-  async createNotionPage(id: string, parentPageId?: string): Promise<any> {
-    const widget = await this.getWidgetById(id);
+  async createNotionPage(id: string, userId: string, accessToken: string, parentPageId?: string): Promise<any> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -514,8 +496,8 @@ export class WidgetService {
     return result.data;
   }
 
-  async toggleTodoistTaskCompletion(id: string, taskId: string, completed: boolean): Promise<any> {
-    const widget = await this.getWidgetById(id);
+  async toggleTodoistTaskCompletion(id: string, taskId: string, completed: boolean, userId: string, accessToken: string): Promise<any> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -532,8 +514,8 @@ export class WidgetService {
     return result.data;
   }
 
-  async updateTodoistTaskPriority(id: string, taskId: string, priority: number): Promise<any> {
-    const widget = await this.getWidgetById(id);
+  async updateTodoistTaskPriority(id: string, taskId: string, priority: number, userId: string, accessToken: string): Promise<any> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -550,8 +532,8 @@ export class WidgetService {
     return result.data;
   }
 
-  async reorderTodoistTasks(id: string, taskIds: string[]): Promise<boolean> {
-    const widget = await this.getWidgetById(id);
+  async reorderTodoistTasks(id: string, taskIds: string[], userId: string, accessToken: string): Promise<boolean> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -578,10 +560,12 @@ export class WidgetService {
       location?: string;
       attendees?: Array<{ email: string }>;
     },
+    userId: string,
+    accessToken: string,
     accountId?: string,
     calendarId?: string
   ): Promise<any> {
-    const widget = await this.getWidgetById(id);
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -623,7 +607,7 @@ export class WidgetService {
               ...widget.dataSource,
               config: { ...config, accounts: updatedAccounts },
             },
-          });
+          }, userId, accessToken);
         }
 
         return result.data;
@@ -654,7 +638,7 @@ export class WidgetService {
           ...widget.dataSource,
           config: result.updatedConfig,
         },
-      });
+      }, userId, accessToken);
     }
 
     return result.data;
@@ -670,9 +654,11 @@ export class WidgetService {
       end?: { dateTime?: string; date?: string; timeZone?: string };
       location?: string;
       attendees?: Array<{ email: string }>;
-    }
+    },
+    userId: string,
+    accessToken: string
   ): Promise<any> {
-    const widget = await this.getWidgetById(id);
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -693,14 +679,14 @@ export class WidgetService {
           ...widget.dataSource,
           config: result.updatedConfig,
         },
-      });
+      }, userId, accessToken);
     }
 
     return result.data;
   }
 
-  async deleteCalendarEvent(id: string, eventId: string): Promise<boolean> {
-    const widget = await this.getWidgetById(id);
+  async deleteCalendarEvent(id: string, eventId: string, userId: string, accessToken: string): Promise<boolean> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -721,14 +707,14 @@ export class WidgetService {
           ...widget.dataSource,
           config: result.updatedConfig,
         },
-      });
+      }, userId, accessToken);
     }
 
     return result.data === true;
   }
 
-  async listGoogleCalendars(id: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
-    const widget = await this.getWidgetById(id);
+  async listGoogleCalendars(id: string, userId: string, accessToken: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -749,14 +735,14 @@ export class WidgetService {
           ...widget.dataSource,
           config: result.updatedConfig,
         },
-      });
+      }, userId, accessToken);
     }
 
     return result.data || [];
   }
 
-  async addCalendarByEmail(id: string, email: string): Promise<{ calendarId: string; summary: string }> {
-    const widget = await this.getWidgetById(id);
+  async addCalendarByEmail(id: string, email: string, userId: string, accessToken: string): Promise<{ calendarId: string; summary: string }> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -766,7 +752,7 @@ export class WidgetService {
     }
 
     // List all calendars to find the one matching the email
-    const calendars = await this.listGoogleCalendars(id);
+    const calendars = await this.listGoogleCalendars(id, userId, accessToken);
     
     // Try to find calendar by email (could be in ID, summary, or description)
     const matchingCalendar = calendars.find(cal => 
@@ -795,7 +781,7 @@ export class WidgetService {
               calendarId: undefined, // Remove deprecated field
             },
           },
-        });
+        }, userId, accessToken);
       }
 
       return { calendarId, summary: email };
@@ -816,7 +802,7 @@ export class WidgetService {
             calendarId: undefined, // Remove deprecated field
           },
         },
-      });
+      }, userId, accessToken);
     }
 
     return { calendarId: matchingCalendar.id, summary: matchingCalendar.summary };
@@ -824,9 +810,11 @@ export class WidgetService {
 
   async addCalendarAccount(
     id: string,
-    account: CalendarAccount
+    account: CalendarAccount,
+    userId: string,
+    accessToken: string
   ): Promise<CalendarAccount> {
-    const widget = await this.getWidgetById(id);
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -885,13 +873,13 @@ export class WidgetService {
           accounts: updatedAccounts,
         },
       },
-    });
+    }, userId, accessToken);
 
     return account;
   }
 
-  private async migrateLegacyGoogleAccount(id: string): Promise<void> {
-    const widget = await this.getWidgetById(id);
+  private async migrateLegacyGoogleAccount(id: string, userId: string, accessToken: string): Promise<void> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) return;
 
     const config = widget.dataSource.config;
@@ -920,12 +908,12 @@ export class WidgetService {
             calendarId: undefined,
           },
         },
-      });
+      }, userId, accessToken);
     }
   }
 
-  async cleanupInvalidAccountData(id: string): Promise<void> {
-    const widget = await this.getWidgetById(id);
+  async cleanupInvalidAccountData(id: string, userId: string, accessToken: string): Promise<void> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget || widget.type !== 'googlecalendar') return;
     
     const config = widget.dataSource.config;
@@ -975,12 +963,12 @@ export class WidgetService {
           ...widget.dataSource,
           config: { ...config, accounts: cleanedAccounts },
         },
-      });
+      }, userId, accessToken);
     }
   }
 
-  async listCalendarAccounts(id: string): Promise<CalendarAccount[]> {
-    const widget = await this.getWidgetById(id);
+  async listCalendarAccounts(id: string, userId: string, accessToken: string): Promise<CalendarAccount[]> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -990,10 +978,10 @@ export class WidgetService {
     }
 
     // Auto-migrate legacy account if present
-    await this.migrateLegacyGoogleAccount(id);
+    await this.migrateLegacyGoogleAccount(id, userId, accessToken);
 
     // Re-fetch widget after migration
-    const updatedWidget = await this.getWidgetById(id);
+    const updatedWidget = await this.getWidgetById(id, userId, accessToken);
     if (!updatedWidget) {
       throw new Error('Widget not found after migration');
     }
@@ -1002,8 +990,8 @@ export class WidgetService {
     return accounts;
   }
 
-  async removeCalendarAccount(id: string, accountId: string): Promise<boolean> {
-    const widget = await this.getWidgetById(id);
+  async removeCalendarAccount(id: string, accountId: string, userId: string, accessToken: string): Promise<boolean> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -1029,13 +1017,13 @@ export class WidgetService {
           accounts: updatedAccounts,
         },
       },
-    });
+    }, userId, accessToken);
 
     return true;
   }
 
-  async listAccountCalendars(id: string, accountId: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
-    const widget = await this.getWidgetById(id);
+  async listAccountCalendars(id: string, accountId: string, userId: string, accessToken: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       throw new Error('Widget not found');
     }
@@ -1088,7 +1076,7 @@ export class WidgetService {
             ...widget.dataSource,
             config: { ...widget.dataSource.config, accounts: updatedAccounts },
           },
-        });
+        }, userId, accessToken);
       }
 
       return result.data || [];
@@ -1097,16 +1085,16 @@ export class WidgetService {
     throw new Error(`Unsupported account type: ${account.type}`);
   }
 
-  async listICloudCalendars(id: string, accountId: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
+  async listICloudCalendars(id: string, accountId: string, userId: string, accessToken: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
     // Delegate to listAccountCalendars for backward compatibility
-    return this.listAccountCalendars(id, accountId);
+    return this.listAccountCalendars(id, accountId, userId, accessToken);
   }
 
-  async updateAccountCalendarIds(id: string, accountId: string, calendarIds: string[]): Promise<CalendarAccount> {
+  async updateAccountCalendarIds(id: string, accountId: string, calendarIds: string[], userId: string, accessToken: string): Promise<CalendarAccount> {
     // #region agent log
     fetch('http://127.0.0.1:7243/ingest/002b75fd-daf8-4504-98ae-f508ca729efa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'widgetService.ts:856',message:'updateAccountCalendarIds entry',data:{widgetId:id,accountId,calendarIdsCount:calendarIds.length,calendarIds},timestamp:Date.now(),sessionId:'debug-session',runId:'run12',hypothesisId:'CF'})}).catch(()=>{});
     // #endregion
-    const widget = await this.getWidgetById(id);
+    const widget = await this.getWidgetById(id, userId, accessToken);
     if (!widget) {
       // #region agent log
       fetch('http://127.0.0.1:7243/ingest/002b75fd-daf8-4504-98ae-f508ca729efa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'widgetService.ts:860',message:'Widget not found',data:{widgetId:id},timestamp:Date.now(),sessionId:'debug-session',runId:'run12',hypothesisId:'CG'})}).catch(()=>{});
@@ -1180,13 +1168,175 @@ export class WidgetService {
           accounts: updatedAccounts,
         },
       },
-    });
+    }, userId, accessToken);
 
     const updatedAccount = updatedAccounts[accountIndex];
     // #region agent log
     fetch('http://127.0.0.1:7243/ingest/002b75fd-daf8-4504-98ae-f508ca729efa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'widgetService.ts:908',message:'updateAccountCalendarIds success',data:{widgetId:id,accountId,returnedCalendarIds:updatedAccount.calendarIds},timestamp:Date.now(),sessionId:'debug-session',runId:'run12',hypothesisId:'CO'})}).catch(()=>{});
     // #endregion
     return updatedAccount;
+  }
+
+  // Admin methods for OAuth callback routes (bypass RLS)
+  // These are used by auth routes that need to update widgets during OAuth flows
+  async getWidgetByIdAdmin(id: string): Promise<Widget | null> {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('widgets')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error || !data) {
+      return null;
+    }
+
+    return widgetToJSON({
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      position: typeof data.position === 'string' ? JSON.parse(data.position) : data.position,
+      size: typeof data.size === 'string' ? JSON.parse(data.size) : data.size,
+      dataSource: typeof data.data_source === 'string' ? JSON.parse(data.data_source) : data.data_source,
+      refreshInterval: data.refresh_interval,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    });
+  }
+
+  async updateWidgetAdmin(id: string, updates: Partial<Widget>): Promise<Widget | null> {
+    const updateData: any = {};
+
+    if (updates.type !== undefined) updateData.type = updates.type;
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.position !== undefined) updateData.position = updates.position;
+    if (updates.size !== undefined) updateData.size = updates.size;
+    if (updates.dataSource !== undefined) updateData.data_source = updates.dataSource;
+    if (updates.refreshInterval !== undefined) updateData.refresh_interval = updates.refreshInterval;
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getWidgetByIdAdmin(id);
+    }
+
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('widgets')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      return null;
+    }
+
+    return widgetToJSON({
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      position: typeof data.position === 'string' ? JSON.parse(data.position) : data.position,
+      size: typeof data.size === 'string' ? JSON.parse(data.size) : data.size,
+      dataSource: typeof data.data_source === 'string' ? JSON.parse(data.data_source) : data.data_source,
+      refreshInterval: data.refresh_interval,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    });
+  }
+
+  async addCalendarAccountAdmin(
+    id: string,
+    account: CalendarAccount
+  ): Promise<CalendarAccount> {
+    const widget = await this.getWidgetByIdAdmin(id);
+    if (!widget) {
+      throw new Error('Widget not found');
+    }
+
+    if (widget.type !== 'googlecalendar') {
+      throw new Error('Widget is not a Google Calendar widget');
+    }
+
+    const config = widget.dataSource.config;
+    const accounts = config?.accounts || [];
+
+    // Generate ID if not provided
+    if (!account.id) {
+      account.id = `account-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    }
+
+    // Validate account type
+    if (!account.type || !['google', 'icloud'].includes(account.type)) {
+      throw new Error('Account type must be either "google" or "icloud"');
+    }
+
+    // Validate Google account calendarIds don't contain emails
+    if (account.type === 'google' && account.calendarIds) {
+      const hasEmailIds = account.calendarIds.some(id => id.includes('@'));
+      if (hasEmailIds) {
+        throw new Error('Google calendar IDs cannot be email addresses');
+      }
+    }
+
+    // Validate account based on type
+    if (account.type === 'google' && !account.accessToken) {
+      throw new Error('Google account requires accessToken');
+    }
+    if (account.type === 'icloud' && (!account.email || !account.appSpecificPassword)) {
+      throw new Error('iCloud account requires email and appSpecificPassword');
+    }
+
+    // Validate iCloud credentials if provided
+    if (account.type === 'icloud' && account.email && account.appSpecificPassword) {
+      const validation = await icloudCalendarService.validateCredentials(
+        account.email,
+        account.appSpecificPassword
+      );
+      if (!validation.valid) {
+        throw new Error(`Invalid iCloud credentials: ${validation.error}`);
+      }
+    }
+
+    const updatedAccounts = [...accounts, account];
+
+    await this.updateWidgetAdmin(id, {
+      dataSource: {
+        ...widget.dataSource,
+        config: {
+          ...config,
+          accounts: updatedAccounts,
+        },
+      },
+    });
+
+    return account;
+  }
+
+  async listGoogleCalendarsAdmin(id: string): Promise<Array<{ id: string; summary: string; description?: string; primary?: boolean }>> {
+    const widget = await this.getWidgetByIdAdmin(id);
+    if (!widget) {
+      throw new Error('Widget not found');
+    }
+
+    if (widget.type !== 'googlecalendar') {
+      throw new Error('Widget is not a Google Calendar widget');
+    }
+
+    const result = await googleCalendarService.listCalendars(widget.dataSource.config);
+    if (result.error) {
+      throw new Error(result.error);
+    }
+
+    // Update widget config if tokens were refreshed
+    if (result.updatedConfig) {
+      await this.updateWidgetAdmin(id, {
+        dataSource: {
+          ...widget.dataSource,
+          config: result.updatedConfig,
+        },
+      });
+    }
+
+    return result.data || [];
   }
 }
 
